@@ -1,0 +1,22 @@
+{
+  "name": "eval-variance-budget",
+  "version": "0.1.0",
+  "description": "Decompose eval noise into judge, system, and item variance, size the next run honestly, and report UNSTABLE as a first class outcome instead of a shrug.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": { "build": "tsc", "prepack": "npm run build", "test": "vitest run" },
+  "keywords": ["eval", "variance", "statistics", "llm", "power-analysis", "icc"],
+  "author": "Nick Raddon",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/nradawg/eval-variance-budget.git" },
+  "engines": { "node": ">=18" },
+  "devDependencies": { "@types/node": "^26.1.2", "typescript": "^5.5.0", "vitest": "^2.0.0" }
+}
