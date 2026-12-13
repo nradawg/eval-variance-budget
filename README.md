@@ -109,6 +109,37 @@ The comparison unit is the item. Both systems are collapsed to one number per it
 
 On paired clustered data both are usually present at once, pulling in opposite directions, which is why "the errors cancel" is not a defence. There are tests for each direction: one where the naive test declares equivalence on data this library calls unstable, and one where it misses a real difference this library calls decisive.
 
+## From a JSONL export to a CI gate
+
+Eval harnesses write a row per graded sample, and the columns are never called `item`, `run`, and `score`. `readObservations` takes JSONL or a JSON array and matches the usual names (`id` or `sample_id`, `epoch` or `trial`, `grader` or `scorer`, `value`), accepts booleans and the `C` / `I` / `P` letter grades Inspect writes, and numbers the repeats itself when the export has no run column. Anything it would have to guess at is a refusal that names the line.
+
+```ts
+import { readObservations, balanceObservations, analyzeEval } from 'eval-variance-budget';
+
+const rows = readObservations(fs.readFileSync('results.jsonl', 'utf8'), { dropNullScores: true });
+const trimmed = balanceObservations(rows);
+
+trimmed.note;     // "Trimmed to 12 items by 2 runs by removing 11 surplus runs beyond the
+                  //  first 2 per item. 11 of 35 rows were dropped and none were imputed."
+trimmed.dropped;  // { items: [], incompleteRuns: 0, surplusRuns: 11, observations: 11 }
+analyzeEval(trimmed.observations);
+```
+
+Real runs are not balanced. One generation times out, one grader returns nothing, and the refusal above is all `analyzeEval` has to say about it. `balanceObservations` is the way forward that does not involve a filter in a notebook: a run counts only if every judge graded it, each item keeps its first `k` complete runs, items with fewer are dropped, and nothing is ever filled in. It is opt in and it returns what it removed, because one lost run can cost a third of the data (it did in the example above) and that should be a number someone sees. When it drops whole items the note says the other thing that needs saying, which is that the items a system fails on are the hard ones and the mean of what is left is flattering.
+
+The same path is a command, for the place this actually gets run:
+
+```bash
+npx eval-variance-budget analyze results.jsonl --trim
+
+npx eval-variance-budget compare candidate.jsonl baseline.jsonl \
+  --margin 0.05 --trim --fail-on unstable,b_better
+```
+
+Output is one JSON document on stdout. Exit code 0 means it ran, 1 means the comparison landed on an outcome listed in `--fail-on`, and 2 means the input was refused, with the refusal on stderr as `{ "error": { "code", "message" } }`. Keeping 1 and 2 apart is the point: "the candidate regressed" and "the export is broken" go to different people. Putting `unstable` in `--fail-on` is what stops a CI job from going green on an eval that could not have caught the regression. `examples/` holds two small Inspect style exports to try it on, and that pair comes back `unstable` with `itemsToResolve: 398` from 12 items, which is the usual first result.
+
+The column flags are `--item-field`, `--run-field`, `--judge-field`, and `--score-field`. Paired comparison still needs the same items on both sides after trimming, and still refuses rather than intersecting them for you.
+
 ## What it refuses
 
 The variance components come from closed form expected mean squares, which are only valid on a balanced design. Rather than run them on unbalanced data and hand back a number that looks fine, `parseDesign` refuses and names the cells:
@@ -124,7 +155,7 @@ Method of moments can return a negative variance component. This truncates at ze
 
 ## Known limitations
 
-**Balanced designs only.** Unbalanced data needs REML, which is a different and much larger piece of software. If items have different repeat counts, trim to a common count before calling this, and accept that trimming is itself a choice with consequences.
+**Balanced designs only.** Unbalanced data needs REML, which is a different and much larger piece of software. If items have different repeat counts, `balanceObservations` trims to a common count and reports what it cut. Accept that trimming is itself a choice with consequences, and that a clustered standard error over the untrimmed rows would use data this throws away.
 
 **Run ids are treated as nested, always.** If your run ids are genuinely crossed with items, meaning run 3 is the same sampling seed on every item, that shared structure is invisible here and its variance lands in the run term.
 
@@ -140,8 +171,9 @@ Method of moments can return a negative variance component. This truncates at ze
 
 ```bash
 npm install
-npm test   # 115 tests: exact hand computed components, the design effect identity,
-           # clamping, degenerate designs, planner refusals, UNSTABLE classification
+npm test   # 145 tests: exact hand computed components, the design effect identity,
+           # clamping, degenerate designs, planner refusals, UNSTABLE classification,
+           # JSONL ingestion, trimming, and the CLI exit codes
 ```
 
 The design effect identity, the headline `k = 5, rho = 0.8` case, and the two directions in which a naive two sample test fails are all pinned directly, with the naive number computed inside the test from the raw rows rather than taken from the library.
