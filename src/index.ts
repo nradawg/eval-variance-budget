@@ -44,3 +44,14 @@ export {
   type CompareOutcome,
   type CompareResult,
 } from './compare.js';
+
+export {
+  balanceObservations,
+  readObservations,
+  type BalanceOptions,
+  type BalanceResult,
+  type FieldMap,
+  type ReadOptions,
+} from './ingest.js';
+
+export { runCli, USAGE, type CliIo } from './cli.js';
